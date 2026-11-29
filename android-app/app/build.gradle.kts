@@ -1,6 +1,18 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+val signingPropertiesFile = File(System.getProperty("user.home"), ".jarvis-signing.properties")
+val signingProperties = Properties()
+
+if (!signingPropertiesFile.exists()) {
+    throw GradleException("Release signing properties not found!")
+}
+
+signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 
 android {
     namespace = "com.pbai.jarvis"
@@ -14,9 +26,19 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = File(signingProperties.getProperty("storeFile"))
+            storePassword = signingProperties.getProperty("storePassword")
+            keyAlias = signingProperties.getProperty("keyAlias")
+            keyPassword = signingProperties.getProperty("keyPassword")
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
