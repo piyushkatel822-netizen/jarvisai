@@ -14,6 +14,8 @@ import android.widget.Toast;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.AdListener;
+import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 
 public class MainActivity extends Activity {
@@ -62,7 +64,20 @@ public class MainActivity extends Activity {
         ));
 
         MobileAds.initialize(this, status -> {
-            adView.loadAd(new AdRequest.Builder().build());
+            runOnUiThread(() -> {
+                adView.setAdListener(new AdListener() {
+                    @Override
+                    public void onAdLoaded() {
+                        Toast.makeText(MainActivity.this, "AdMob: Banner Loaded!", Toast.LENGTH_LONG).show();
+                    }
+
+                    @Override
+                    public void onAdFailedToLoad(LoadAdError error) {
+                        Toast.makeText(MainActivity.this, "AdMob Error: " + error.getCode() + " - " + error.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                });
+                adView.loadAd(new AdRequest.Builder().build());
+            });
         });
 
         WebSettings settings = webView.getSettings();
