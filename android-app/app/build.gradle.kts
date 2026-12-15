@@ -8,11 +8,9 @@ plugins {
 val signingPropertiesFile = File(System.getProperty("user.home"), ".jarvis-signing.properties")
 val signingProperties = Properties()
 
-if (!signingPropertiesFile.exists()) {
-    throw GradleException("Release signing properties not found!")
+if (signingPropertiesFile.exists()) {
+    signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 }
-
-signingPropertiesFile.inputStream().use { signingProperties.load(it) }
 
 android {
     namespace = "com.pbai.jarvis"
@@ -26,19 +24,21 @@ android {
         versionName = "1.0"
     }
 
-    signingConfigs {
-        create("release") {
-            storeFile = File(signingProperties.getProperty("storeFile"))
-            storePassword = signingProperties.getProperty("storePassword")
-            keyAlias = signingProperties.getProperty("keyAlias")
-            keyPassword = signingProperties.getProperty("keyPassword")
+    if (signingPropertiesFile.exists()) {
+        signingConfigs {
+            create("release") {
+                storeFile = File(signingProperties.getProperty("storeFile"))
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (signingPropertiesFile.exists()) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -46,4 +46,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation("com.google.android.gms:play-services-ads:24.9.0")
 }

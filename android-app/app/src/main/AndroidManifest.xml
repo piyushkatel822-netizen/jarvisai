@@ -10,6 +10,7 @@
         android:usesCleartextTraffic="false"
         android:hardwareAccelerated="true"
         android:allowBackup="false">
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3962321517137247~9589699806"/>
 
         <activity
             android:name=".MainActivity"

@@ -6,11 +6,19 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.ViewGroup;
 import android.webkit.*;
+import android.widget.LinearLayout;
 import android.widget.Toast;
+
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.MobileAds;
 
 public class MainActivity extends Activity {
     private WebView webView;
+    private AdView adView;
     private PermissionRequest pendingPermission;
     private ValueCallback<Uri[]> fileCallback;
 
@@ -33,8 +41,29 @@ public class MainActivity extends Activity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        setContentView(root);
+
         webView = new WebView(this);
-        setContentView(webView);
+        root.addView(webView, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ));
+
+        adView = new AdView(this);
+        adView.setAdSize(AdSize.BANNER);
+        adView.setAdUnitId(
+            "ca-app-pub-3940256099942544/6300978111"
+        );
+
+        root.addView(adView, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+
+        MobileAds.initialize(this, status -> {
+            adView.loadAd(new AdRequest.Builder().build());
+        });
 
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
@@ -66,9 +95,7 @@ public class MainActivity extends Activity {
                     ("https".equalsIgnoreCase(uri.getScheme()) ||
                      "http".equalsIgnoreCase(uri.getScheme()))) {
                     try {
-                        startActivity(new Intent(
-                            Intent.ACTION_VIEW, uri
-                        ));
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
                     } catch (Exception e) {
                         Toast.makeText(
                             MainActivity.this,
@@ -203,6 +230,20 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (webView != null) webView.onPause();
+        if (adView != null) adView.pause();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+        if (adView != null) adView.resume();
+    }
+
+    @Override
     protected void onDestroy() {
         if (pendingPermission != null) {
             pendingPermission.deny();
@@ -217,6 +258,11 @@ public class MainActivity extends Activity {
         if (webView != null) {
             webView.destroy();
             webView = null;
+        }
+
+        if (adView != null) {
+            adView.destroy();
+            adView = null;
         }
 
         super.onDestroy();
