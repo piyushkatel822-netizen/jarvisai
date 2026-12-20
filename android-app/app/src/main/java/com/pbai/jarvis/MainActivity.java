@@ -6,34 +6,37 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Build;
+import android.provider.Settings;
 import android.view.ViewGroup;
 import android.webkit.*;
 import android.widget.LinearLayout;
-import android.widget.Toast;
-import android.provider.Settings;
-import android.os.Build;
 import android.widget.Button;
+import android.widget.Toast;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
 import com.google.android.gms.ads.AdView;
-import com.google.android.gms.ads.AdListener;
-import com.google.android.gms.ads.LoadAdError;
 import com.google.android.gms.ads.MobileAds;
 
 public class MainActivity extends Activity {
+
     private WebView webView;
     private AdView adView;
+    private Button floatingButton;
+
     private PermissionRequest pendingPermission;
     private ValueCallback<Uri[]> fileCallback;
 
+    private boolean enableAfterAudioPermission = false;
+
     private static final int AUDIO_REQUEST = 101;
     private static final int FILE_REQUEST = 102;
-private static final int OVERLAY_REQUEST = 103;
-private Button floatingButton;
-private boolean bubbleRunning = false;
-    private VoiceAssistant voiceAssistant;
-    private Button talkButton;
+    private static final int OVERLAY_REQUEST = 103;
 
     private static final String HOME =
         "https://piyushkatel822-netizen.github.io/jarvisai/";
@@ -55,86 +58,15 @@ private boolean bubbleRunning = false;
         root.setOrientation(LinearLayout.VERTICAL);
         setContentView(root);
 
-        voiceAssistant = new VoiceAssistant(
-            this,
-            new VoiceAssistant.VoiceCallback() {
-                @Override
-                public void onStatus(String status) {
-                    runOnUiThread(() ->
-                        Toast.makeText(
-                            MainActivity.this,
-                            status,
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    );
-                }
-
-                @Override
-                public void onText(String text) {
-                    runOnUiThread(() -> {
-                        Toast.makeText(
-                            MainActivity.this,
-                            "You: " + text,
-                            Toast.LENGTH_LONG
-                        ).show();
-
-                        voiceAssistant.speak(
-                            "I heard you say: " + text
-                        );
-                    });
-                }
-            }
-        );
-
-        talkButton = new Button(this);
-        talkButton.setText("Talk to JARVIS");
-        root.addView(talkButton);
-
-        talkButton.setOnClickListener(v -> {
-            if (checkSelfPermission(
-                    Manifest.permission.RECORD_AUDIO
-                ) == PackageManager.PERMISSION_GRANTED) {
-                voiceAssistant.startListening();
-            } else {
-                requestPermissions(
-                    new String[]{Manifest.permission.RECORD_AUDIO},
-                    AUDIO_REQUEST
-                );
-            }
-        });
-
         floatingButton = new Button(this);
-        floatingButton.setText("Enable Floating JARVIS");
         root.addView(floatingButton);
-
-        floatingButton.setOnClickListener(v -> {
-            if (bubbleRunning) {
-                stopService(new Intent(
-                    MainActivity.this,
-                    FloatingJarvisService.class
-                ));
-                bubbleRunning = false;
-                floatingButton.setText("Enable Floating JARVIS");
-                return;
-            }
-
-            if (Build.VERSION.SDK_INT >= 23 &&
-                    !Settings.canDrawOverlays(MainActivity.this)) {
-                Intent permissionIntent = new Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:" + getPackageName())
-                );
-                startActivityForResult(
-                    permissionIntent, OVERLAY_REQUEST
-                );
-            } else {
-                startFloatingJarvis();
-            }
-        });
+        floatingButton.setOnClickListener(v -> toggleJarvis());
 
         webView = new WebView(this);
         root.addView(webView, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
         ));
 
         adView = new AdView(this);
@@ -143,53 +75,175 @@ private boolean bubbleRunning = false;
             "ca-app-pub-3940256099942544/6300978111"
         );
 
-        root.addView(adView, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        ));
+        root.addView(adView);
 
-        MobileAds.initialize(this, status -> {
-            runOnUiThread(() -> {
-                adView.setAdListener(new AdListener() {
-                    @Override
-                    public void onAdLoaded() {
-                        Toast.makeText(MainActivity.this, "AdMob: Banner Loaded!", Toast.LENGTH_LONG).show();
-                    }
+        MobileAds.initialize(this, status ->
+            runOnUiThread(() ->
+                adView.loadAd(new AdRequest.Builder().build())
+            )
+        );
 
-                    @Override
-                    public void onAdFailedToLoad(LoadAdError error) {
-                        Toast.makeText(MainActivity.this, "AdMob Error: " + error.getCode() + " - " + error.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                });
-                adView.loadAd(new AdRequest.Builder().build());
-            });
-        });
+        setupWebView();
+        setupNativeBridge();
+        webView.loadUrl(HOME);
+        updateButton();
+    }
 
+    private void updateButton() {
+        boolean running = getSharedPreferences(
+            "jarvis", MODE_PRIVATE
+        ).getBoolean("running", false);
+
+        floatingButton.setText(
+            running ? "Floating JARVIS: ON" : "Floating JARVIS: OFF"
+        );
+    }
+
+    private void toggleJarvis() {
+        boolean running = getSharedPreferences(
+            "jarvis", MODE_PRIVATE
+        ).getBoolean("running", false);
+
+        if (running) {
+            Intent stop = new Intent(this, FloatingJarvisService.class);
+            stopService(stop);
+
+            getSharedPreferences("jarvis", MODE_PRIVATE)
+                    .edit()
+                    .putBoolean("running", false)
+                    .apply();
+
+            updateButton();
+            return;
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            enableAfterAudioPermission = true;
+
+            requestPermissions(
+                new String[]{Manifest.permission.RECORD_AUDIO},
+                AUDIO_REQUEST
+            );
+            return;
+        }
+
+        requestOverlayIfNeeded();
+    }
+
+    private void requestOverlayIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+                !Settings.canDrawOverlays(this)) {
+
+            Intent permissionIntent = new Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:" + getPackageName())
+            );
+
+            startActivityForResult(permissionIntent, OVERLAY_REQUEST);
+            return;
+        }
+
+        startJarvisService();
+    }
+
+    private void startJarvisService() {
+        Intent intent = new Intent(this, FloatingJarvisService.class);
+
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                startForegroundService(intent);
+            } else {
+                startService(intent);
+            }
+
+            floatingButton.setText("Starting JARVIS...");
+
+        } catch (Exception e) {
+            Toast.makeText(
+                this,
+                "Cannot start JARVIS: " + e.getMessage(),
+                Toast.LENGTH_LONG
+            ).show();
+        }
+    }
+
+
+    private void setupNativeBridge() {
+        if (!WebViewFeature.isFeatureSupported(
+                WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            Toast.makeText(this,
+                    "Secure JARVIS bridge is unavailable",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        WebViewCompat.addWebMessageListener(
+            webView,
+            "jarvisAndroid",
+            Collections.singleton(
+                "https://piyushkatel822-netizen.github.io"
+            ),
+            (view, message, sourceOrigin, isMainFrame, replyProxy) -> {
+                if (!isMainFrame || !isTrustedOrigin(sourceOrigin)) return;
+
+                String command = message.getData();
+                if (command == null) return;
+
+                command = command.trim();
+                if (command.isEmpty() || command.length() > 500) return;
+
+                boolean running = getSharedPreferences(
+                    "jarvis", MODE_PRIVATE
+                ).getBoolean("running", false);
+
+                if (!running) {
+                    replyProxy.postMessage("JARVIS is OFF");
+                    return;
+                }
+
+                Intent intent = new Intent(
+                    MainActivity.this,
+                    FloatingJarvisService.class
+                );
+                intent.setAction("com.pbai.jarvis.COMMAND");
+                intent.putExtra("command", command);
+
+                try {
+                    startService(intent);
+                    replyProxy.postMessage("Command received");
+                } catch (Exception e) {
+                    replyProxy.postMessage("Could not send command");
+                }
+            }
+        );
+    }
+
+    private void setupWebView() {
         WebSettings settings = webView.getSettings();
+
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setSupportZoom(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        settings.setMixedContentMode(
+            WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        );
 
         CookieManager.getInstance().setAcceptCookie(true);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(
-                WebView view, WebResourceRequest request
+                WebView view,
+                WebResourceRequest request
             ) {
                 Uri uri = request.getUrl();
 
-                if (!request.isForMainFrame()) {
-                    return false;
-                }
-
-                if (isTrustedOrigin(uri)) {
-                    return false;
-                }
+                if (!request.isForMainFrame()) return false;
+                if (isTrustedOrigin(uri)) return false;
 
                 if (uri != null &&
                     ("https".equalsIgnoreCase(uri.getScheme()) ||
@@ -204,6 +258,7 @@ private boolean bubbleRunning = false;
                         ).show();
                     }
                 }
+
                 return true;
             }
         });
@@ -238,7 +293,9 @@ private boolean bubbleRunning = false;
                             PermissionRequest.RESOURCE_AUDIO_CAPTURE
                         });
                     } else {
+                        enableAfterAudioPermission = false;
                         pendingPermission = request;
+
                         requestPermissions(
                             new String[]{Manifest.permission.RECORD_AUDIO},
                             AUDIO_REQUEST
@@ -251,7 +308,7 @@ private boolean bubbleRunning = false;
             public boolean onShowFileChooser(
                 WebView view,
                 ValueCallback<Uri[]> callback,
-                FileChooserParams params
+                FileChooserParams fileParams
             ) {
                 if (fileCallback != null) {
                     fileCallback.onReceiveValue(null);
@@ -271,37 +328,18 @@ private boolean bubbleRunning = false;
                 } catch (Exception e) {
                     fileCallback = null;
                     callback.onReceiveValue(null);
-                    Toast.makeText(
-                        MainActivity.this,
-                        "Cannot open image picker",
-                        Toast.LENGTH_SHORT
-                    ).show();
                 }
+
                 return true;
             }
         });
-
-        webView.loadUrl(HOME);
-    }
-
-
-    private void startFloatingJarvis() {
-        if (Build.VERSION.SDK_INT >= 23 &&
-                !Settings.canDrawOverlays(this)) {
-            return;
-        }
-
-        Intent serviceIntent =
-            new Intent(this, FloatingJarvisService.class);
-
-        startService(serviceIntent);
-        bubbleRunning = true;
-        floatingButton.setText("Stop Floating JARVIS");
     }
 
     @Override
     public void onRequestPermissionsResult(
-        int requestCode, String[] permissions, int[] results
+        int requestCode,
+        String[] permissions,
+        int[] results
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
 
@@ -317,25 +355,31 @@ private boolean bubbleRunning = false;
                 } else {
                     pendingPermission.deny();
                 }
+
                 pendingPermission = null;
             }
 
-            if (granted && voiceAssistant != null) {
-                voiceAssistant.startListening();
+            if (enableAfterAudioPermission && granted) {
+                enableAfterAudioPermission = false;
+                requestOverlayIfNeeded();
+            } else {
+                enableAfterAudioPermission = false;
             }
         }
     }
 
     @Override
     protected void onActivityResult(
-        int requestCode, int resultCode, Intent data
+        int requestCode,
+        int resultCode,
+        Intent data
     ) {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == OVERLAY_REQUEST) {
             if (Build.VERSION.SDK_INT < 23 ||
                     Settings.canDrawOverlays(this)) {
-                startFloatingJarvis();
+                startJarvisService();
             } else {
                 Toast.makeText(
                     this,
@@ -347,23 +391,23 @@ private boolean bubbleRunning = false;
         }
 
         if (requestCode == FILE_REQUEST && fileCallback != null) {
-            Uri result = (resultCode == RESULT_OK && data != null)
+            Uri result = resultCode == RESULT_OK && data != null
                 ? data.getData() : null;
 
             fileCallback.onReceiveValue(
                 result == null ? null : new Uri[]{result}
             );
+
             fileCallback = null;
         }
     }
 
     @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+    protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.onResume();
+        if (adView != null) adView.resume();
+        updateButton();
     }
 
     @Override
@@ -374,10 +418,12 @@ private boolean bubbleRunning = false;
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        if (webView != null) webView.onResume();
-        if (adView != null) adView.resume();
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
     }
 
     @Override
@@ -400,10 +446,6 @@ private boolean bubbleRunning = false;
         if (adView != null) {
             adView.destroy();
             adView = null;
-        }
-
-        if (voiceAssistant != null) {
-            voiceAssistant.destroy();
         }
 
         super.onDestroy();

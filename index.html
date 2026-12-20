@@ -1166,6 +1166,35 @@ if(musicMatch){
 }
 
 
+
+    // JARVIS_NATIVE_COMMAND_ROUTING
+    const androidCommand = /^(?:jarvis\s+)?(?:whatsapp|sms)\s+to\s+[+0-9 ]{10,18}\s+message\s+.+$|^(?:jarvis\s+)?(?:write|draft|compose)\s+whatsapp\s+message\s+.+$|^(?:jarvis\s+)?(?:write|draft|compose)\s+message\s+.+$|^(?:jarvis\s+)?open\s+(?:whatsapp|telegram|instagram|chrome|gmail|photos|google photos|play store|youtube music|phone|dialer|messages|clock|gallery|camera|settings|browser|youtube|maps)\s*$|^(?:jarvis\s+)?(?:volume up|increase volume|volume badhao|volume down|decrease volume|volume kam karo|mute|unmute|go home|home screen|ghar jao|what time|time|what date|today date|who are you|introduce yourself|go back|back jao|power menu|open power menu|shutdown phone|turn off phone)$/i.test(text);
+
+    if (text && !selectedImage && androidCommand) {
+        if (window.jarvisAndroid &&
+                typeof window.jarvisAndroid.postMessage === "function") {
+            try {
+                window.jarvisAndroid.postMessage(text);
+                addTextMessage("user", text);
+                input.value = "";
+                addTextMessage(
+                    "bot",
+                    "📱 Android command JARVIS ko bhej diya gaya hai."
+                );
+                return;
+            } catch (bridgeError) {
+                console.error("JARVIS Android bridge error:", bridgeError);
+            }
+        } else {
+            addTextMessage(
+                "bot",
+                "Floating JARVIS ON karke Android commands use karein."
+            );
+            return;
+        }
+    }
+    // END JARVIS_NATIVE_COMMAND_ROUTING
+
     if(!text && !selectedImage) return;
 
     if(text){
