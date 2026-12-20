@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
 private static final int OVERLAY_REQUEST = 103;
 private Button floatingButton;
 private boolean bubbleRunning = false;
+    private VoiceAssistant voiceAssistant;
+    private Button talkButton;
 
     private static final String HOME =
         "https://piyushkatel822-netizen.github.io/jarvisai/";
@@ -52,6 +54,54 @@ private boolean bubbleRunning = false;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         setContentView(root);
+
+        voiceAssistant = new VoiceAssistant(
+            this,
+            new VoiceAssistant.VoiceCallback() {
+                @Override
+                public void onStatus(String status) {
+                    runOnUiThread(() ->
+                        Toast.makeText(
+                            MainActivity.this,
+                            status,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    );
+                }
+
+                @Override
+                public void onText(String text) {
+                    runOnUiThread(() -> {
+                        Toast.makeText(
+                            MainActivity.this,
+                            "You: " + text,
+                            Toast.LENGTH_LONG
+                        ).show();
+
+                        voiceAssistant.speak(
+                            "I heard you say: " + text
+                        );
+                    });
+                }
+            }
+        );
+
+        talkButton = new Button(this);
+        talkButton.setText("Talk to JARVIS");
+        root.addView(talkButton);
+
+        talkButton.setOnClickListener(v -> {
+            if (checkSelfPermission(
+                    Manifest.permission.RECORD_AUDIO
+                ) == PackageManager.PERMISSION_GRANTED) {
+                voiceAssistant.startListening();
+            } else {
+                requestPermissions(
+                    new String[]{Manifest.permission.RECORD_AUDIO},
+                    AUDIO_REQUEST
+                );
+            }
+        });
 
         floatingButton = new Button(this);
         floatingButton.setText("Enable Floating JARVIS");
@@ -255,16 +305,24 @@ private boolean bubbleRunning = false;
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
 
-        if (requestCode == AUDIO_REQUEST && pendingPermission != null) {
-            if (results.length > 0 &&
-                results[0] == PackageManager.PERMISSION_GRANTED) {
-                pendingPermission.grant(new String[]{
-                    PermissionRequest.RESOURCE_AUDIO_CAPTURE
-                });
-            } else {
-                pendingPermission.deny();
+        if (requestCode == AUDIO_REQUEST) {
+            boolean granted = results.length > 0 &&
+                results[0] == PackageManager.PERMISSION_GRANTED;
+
+            if (pendingPermission != null) {
+                if (granted) {
+                    pendingPermission.grant(new String[]{
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                    });
+                } else {
+                    pendingPermission.deny();
+                }
+                pendingPermission = null;
             }
-            pendingPermission = null;
+
+            if (granted && voiceAssistant != null) {
+                voiceAssistant.startListening();
+            }
         }
     }
 
@@ -342,6 +400,10 @@ private boolean bubbleRunning = false;
         if (adView != null) {
             adView.destroy();
             adView = null;
+        }
+
+        if (voiceAssistant != null) {
+            voiceAssistant.destroy();
         }
 
         super.onDestroy();
