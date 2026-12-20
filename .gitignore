@@ -1,0 +1,5 @@
+
+# Local Android build files
+android-app/.gradle/
+android-app/local.properties
+*.backup

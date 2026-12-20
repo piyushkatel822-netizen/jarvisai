@@ -10,6 +10,9 @@ import android.view.ViewGroup;
 import android.webkit.*;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import android.provider.Settings;
+import android.os.Build;
+import android.widget.Button;
 
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.AdSize;
@@ -26,6 +29,9 @@ public class MainActivity extends Activity {
 
     private static final int AUDIO_REQUEST = 101;
     private static final int FILE_REQUEST = 102;
+private static final int OVERLAY_REQUEST = 103;
+private Button floatingButton;
+private boolean bubbleRunning = false;
 
     private static final String HOME =
         "https://piyushkatel822-netizen.github.io/jarvisai/";
@@ -46,6 +52,35 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         setContentView(root);
+
+        floatingButton = new Button(this);
+        floatingButton.setText("Enable Floating JARVIS");
+        root.addView(floatingButton);
+
+        floatingButton.setOnClickListener(v -> {
+            if (bubbleRunning) {
+                stopService(new Intent(
+                    MainActivity.this,
+                    FloatingJarvisService.class
+                ));
+                bubbleRunning = false;
+                floatingButton.setText("Enable Floating JARVIS");
+                return;
+            }
+
+            if (Build.VERSION.SDK_INT >= 23 &&
+                    !Settings.canDrawOverlays(MainActivity.this)) {
+                Intent permissionIntent = new Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:" + getPackageName())
+                );
+                startActivityForResult(
+                    permissionIntent, OVERLAY_REQUEST
+                );
+            } else {
+                startFloatingJarvis();
+            }
+        });
 
         webView = new WebView(this);
         root.addView(webView, new LinearLayout.LayoutParams(
@@ -199,6 +234,21 @@ public class MainActivity extends Activity {
         webView.loadUrl(HOME);
     }
 
+
+    private void startFloatingJarvis() {
+        if (Build.VERSION.SDK_INT >= 23 &&
+                !Settings.canDrawOverlays(this)) {
+            return;
+        }
+
+        Intent serviceIntent =
+            new Intent(this, FloatingJarvisService.class);
+
+        startService(serviceIntent);
+        bubbleRunning = true;
+        floatingButton.setText("Stop Floating JARVIS");
+    }
+
     @Override
     public void onRequestPermissionsResult(
         int requestCode, String[] permissions, int[] results
@@ -223,6 +273,20 @@ public class MainActivity extends Activity {
         int requestCode, int resultCode, Intent data
     ) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == OVERLAY_REQUEST) {
+            if (Build.VERSION.SDK_INT < 23 ||
+                    Settings.canDrawOverlays(this)) {
+                startFloatingJarvis();
+            } else {
+                Toast.makeText(
+                    this,
+                    "Floating permission not granted",
+                    Toast.LENGTH_SHORT
+                ).show();
+            }
+            return;
+        }
 
         if (requestCode == FILE_REQUEST && fileCallback != null) {
             Uri result = (resultCode == RESULT_OK && data != null)
