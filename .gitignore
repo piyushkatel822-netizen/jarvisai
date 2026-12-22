@@ -3,3 +3,6 @@
 android-app/.gradle/
 android-app/local.properties
 *.backup
+__pycache__/
+*.py[cod]
+*.backup_*

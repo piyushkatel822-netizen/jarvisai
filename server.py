@@ -5,7 +5,8 @@ from flask import Flask, request, jsonify
 from werkzeug.utils import secure_filename
 from flask_cors import CORS
 from dotenv import load_dotenv
-from local_vision import analyze_image
+from local_vision import analyze_image as analyze_local_image
+from ai_provider import generate_chat_reply, AIProviderError, AIProviderTimeout
 
 load_dotenv(os.path.expanduser("~/.env"))
 
@@ -376,86 +377,33 @@ def ask():
         })
 
     # =====================================================
-    # NORMAL AI QUESTIONS
+    # NORMAL AI QUESTIONS — PBAI PROVIDER ADAPTER
     # =====================================================
 
-    if not API_KEY:
-        return jsonify({
-            "reply": "❌ JARVIS: AI service configuration available nahi hai."
-        }), 500
-
-    url = (
-        "https://generativelanguage.googleapis.com/"
-        "v1beta/models/gemini-3.6-flash:generateContent"
-    )
-
-    prompt = (
-        "You are PB AI — JARVIS, a helpful AI assistant. "
-        "Reply briefly and clearly in Hinglish when appropriate. "
-        "Do not claim Tony Stark is your real-world creator. "
-        "Do not invent private information about the developer. "
-        "User: " + command
-    )
-
-    payload = {
-        "contents": [{
-            "parts": [{
-                "text": prompt
-            }]
-        }]
-    }
-
     try:
-
-        response = requests.post(
-            url,
-            params={"key": API_KEY},
-            json=payload,
-            timeout=30
-        )
-
-        result = response.json()
-
-        if response.status_code != 200:
-            return jsonify({
-                "reply": "❌ JARVIS: AI service error."
-            }), 502
-
-        candidates = result.get("candidates", [])
-
-        if not candidates:
-            return jsonify({
-                "reply": "❌ JARVIS: Mujhe koi response nahi mila."
-            }), 502
-
-        reply = (
-            candidates[0]
-            .get("content", {})
-            .get("parts", [{}])[0]
-            .get("text", "Sorry, mujhe response nahi mila.")
-        )
+        reply, provider = generate_chat_reply(command)
 
         return jsonify({
             "assistant": "Jarvis",
             "command": command,
-            "reply": reply
+            "reply": reply,
+            "source": provider
         })
 
-    except requests.Timeout:
+    except AIProviderTimeout:
         return jsonify({
             "reply": "⏳ JARVIS: Response mein thoda time lag raha hai. Please try again."
         }), 504
 
-    except Exception:
+    except AIProviderError:
         return jsonify({
-            "reply": "❌ JARVIS: Server connection error."
-        }), 500
+            "reply": "❌ JARVIS: AI provider unavailable hai. Configuration check karo."
+        }), 502
 
 
-
-# =========================================================
+# =====================================================
 #              JARVIS LOCAL IMAGE ANALYSIS
-# =========================================================
+# =====================================================
 
 @app.route("/ask-image", methods=["POST"])
 def ask_image():
@@ -488,7 +436,7 @@ def ask_image():
 
         image.save(image_path)
 
-        result = analyze_image(image_path)
+        result = analyze_local_image(image_path)
 
         # Temporary file remove
         try:
