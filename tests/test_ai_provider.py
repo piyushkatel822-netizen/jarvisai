@@ -148,5 +148,65 @@ class ProviderRequestTests(unittest.TestCase):
 
 
 
+class ConversationHistoryTests(unittest.TestCase):
+
+    @patch.dict(os.environ, {
+        "PBAI_AI_BASE_URL": "https://example.invalid/v1",
+        "PBAI_AI_API_KEY": "test-key",
+        "PBAI_AI_MODEL": "test-model",
+    }, clear=True)
+    @patch("requests.post")
+    def test_pbai_receives_conversation_history(self, post):
+        post.return_value = FakeResponse({
+            "choices": [{"message": {"content": "Your project is PB AI."}}]
+        })
+
+        history = [
+            {"role": "user", "content": "What is my project?"},
+            {"role": "assistant", "content": "Your project is PB AI."}
+        ]
+
+        generate_chat_reply("Tell me more", history=history)
+
+        payload = post.call_args.kwargs["json"]
+        messages = payload["messages"]
+
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertEqual(messages[1]["content"], "What is my project?")
+        self.assertEqual(messages[2]["content"], "Your project is PB AI.")
+        self.assertEqual(messages[3]["content"], "Tell me more")
+
+    @patch.dict(os.environ, {
+        "GEMINI_API_KEY": "test-gemini-key",
+    }, clear=True)
+    @patch("requests.post")
+    def test_gemini_receives_conversation_history(self, post):
+        post.return_value = FakeResponse({
+            "candidates": [{
+                "content": {
+                    "parts": [{"text": "Your project is PB AI."}]
+                }
+            }]
+        })
+
+        history = [
+            {"role": "user", "content": "What is my project?"},
+            {"role": "assistant", "content": "Your project is PB AI."}
+        ]
+
+        generate_chat_reply("Tell me more", history=history)
+
+        payload = post.call_args.kwargs["json"]
+        contents = payload["contents"]
+
+        self.assertEqual(contents[0]["role"], "user")
+        self.assertEqual(contents[0]["parts"][0]["text"], "What is my project?")
+        self.assertEqual(contents[1]["role"], "model")
+        self.assertEqual(contents[1]["parts"][0]["text"], "Your project is PB AI.")
+        self.assertEqual(contents[2]["parts"][0]["text"], "Tell me more")
+        self.assertIn("systemInstruction", payload)
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -381,7 +381,7 @@ def ask():
     # =====================================================
 
     try:
-        reply, provider = generate_chat_reply(command)
+        reply, provider = generate_chat_reply(command, history=data.get("history", []))
 
         return jsonify({
             "assistant": "Jarvis",

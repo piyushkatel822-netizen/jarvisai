@@ -541,7 +541,6 @@ header h2 {
 }
 
 </style>
-<script src="https://www.youtube.com/iframe_api"></script>
 </head>
 
 <body>
@@ -631,6 +630,49 @@ box-sizing:border-box;
 
 const BACKEND = "https://jarvisai-449c.onrender.com";
 
+// Recent conversation memory (current browser tab session)
+let jarvisConversationHistory = [];
+
+try {
+    const savedHistory = sessionStorage.getItem("jarvisConversationHistory");
+    if (savedHistory) {
+        const parsedHistory = JSON.parse(savedHistory);
+        if (Array.isArray(parsedHistory)) {
+            jarvisConversationHistory = parsedHistory
+                .filter(item =>
+                    item &&
+                    ["user", "assistant"].includes(item.role) &&
+                    typeof item.content === "string"
+                )
+                .slice(-12);
+        }
+    }
+} catch (error) {
+    console.warn("JARVIS history restore failed:", error);
+}
+
+function rememberJarvisMessage(role, content) {
+    if (!["user", "assistant"].includes(role)) return;
+    if (typeof content !== "string" || !content.trim()) return;
+
+    jarvisConversationHistory.push({
+        role: role,
+        content: content.trim().slice(0, 5000)
+    });
+
+    jarvisConversationHistory =
+        jarvisConversationHistory.slice(-12);
+
+    try {
+        sessionStorage.setItem(
+            "jarvisConversationHistory",
+            JSON.stringify(jarvisConversationHistory)
+        );
+    } catch (error) {
+        console.warn("JARVIS history save failed:", error);
+    }
+}
+
 let selectedImage = null;
 
 const chat = document.getElementById("chat");
@@ -682,7 +724,8 @@ function archiveCurrentChat() {
 
     jarvisSessions.unshift({
         title: getChatTitle(),
-        html: chat.innerHTML
+        html: chat.innerHTML,
+        history: jarvisConversationHistory.slice(-12)
     });
 
     if (jarvisSessions.length > 10) {
@@ -694,6 +737,13 @@ function archiveCurrentChat() {
 
 function startNewChat() {
     archiveCurrentChat();
+
+    jarvisConversationHistory = [];
+    try {
+        sessionStorage.setItem("jarvisConversationHistory", "[]");
+    } catch (error) {
+        console.warn("JARVIS history reset failed:", error);
+    }
 
     chat.innerHTML = `
         <div class="message bot">
@@ -729,6 +779,25 @@ function openHistory(index) {
     }
 
     chat.innerHTML = selected.html;
+
+    jarvisConversationHistory = Array.isArray(selected.history)
+        ? selected.history
+            .filter(item =>
+                item &&
+                ["user", "assistant"].includes(item.role) &&
+                typeof item.content === "string"
+            )
+            .slice(-12)
+        : [];
+
+    try {
+        sessionStorage.setItem(
+            "jarvisConversationHistory",
+            JSON.stringify(jarvisConversationHistory)
+        );
+    } catch (error) {
+        console.warn("JARVIS history restore failed:", error);
+    }
 
     selectedImage = null;
     previewImg.src = "";
@@ -846,6 +915,24 @@ function addImageMessage(type,src,text){
     return message;
 }
 
+function restoreJarvisConversation() {
+    if (!Array.isArray(jarvisConversationHistory) ||
+        jarvisConversationHistory.length === 0) {
+        return;
+    }
+
+    chat.innerHTML = "";
+
+    jarvisConversationHistory.forEach(item => {
+        const type = item.role === "assistant" ? "bot" : "user";
+        addTextMessage(type, item.content);
+    });
+
+    chat.scrollTop = chat.scrollHeight;
+}
+
+restoreJarvisConversation();
+
 function playYouTubeVideo(url){
 
     let videoId = "";
@@ -930,30 +1017,21 @@ function showMusicPlayer(url){
 
 
 
-function stopJarvisMusic(){
-
-    const player = document.getElementById("youtubePlayer");
-    const box = document.getElementById("jarvisMusicPlayer");
-
-    if(player){
-        player.src = "about:blank";
-    }
-
-    if(box){
-        box.style.display = "none";
-    }
-
-    addTextMessage("bot", "⏹️ Song stopped.");
-}
-
 function stopMusicWhenLeavingJarvis(){
 
-    const player = document.getElementById("youtubePlayer");
-    const box = document.getElementById("jarvisMusicPlayer");
+    jarvisMusicRequestId++;
+    jarvisMusicStopped = true;
+    pendingJarvisVideoId = null;
+    jarvisMusicQueue = [];
+    jarvisMusicIndex = 0;
 
-    if(player){
-        player.src = "about:blank";
+    if(jarvisYTPlayer){
+        try{
+            jarvisYTPlayer.stopVideo();
+        }catch(e){}
     }
+
+    const box = document.getElementById("jarvisMusicPlayer");
 
     if(box){
         box.style.display = "none";
@@ -980,14 +1058,33 @@ let jarvisMusicQueue = [];
 let jarvisMusicIndex = 0;
 let jarvisMusicStopped = false;
 let jarvisYTPlayer = null;
+let jarvisYouTubeApiReady = false;
+let pendingJarvisVideoId = null;
+let jarvisMusicRequestId = 0;
 
 function onYouTubeIframeAPIReady(){
+    jarvisYouTubeApiReady = true;
     console.log("YouTube Player API ready");
+
+    if(pendingJarvisVideoId){
+        const videoId = pendingJarvisVideoId;
+        pendingJarvisVideoId = null;
+        createJarvisPlayer(videoId);
+    }
 }
 
 function createJarvisPlayer(videoId){
 
+    if(!videoId) return;
+
+    if(!jarvisYouTubeApiReady || !window.YT || !YT.Player){
+        pendingJarvisVideoId = videoId;
+        return;
+    }
+
     const box = document.getElementById("jarvisMusicPlayer");
+
+    if(!box) return;
 
     box.style.display = "block";
 
@@ -1052,11 +1149,30 @@ async function playJarvisMusic(songName){
 
     if(!songName){
         addTextMessage("bot", "🎵 Song ka naam batao.");
+        rememberJarvisMessage("assistant", "Song ka naam batao.");
         return;
     }
 
+    const requestId = ++jarvisMusicRequestId;
+
     jarvisMusicStopped = false;
+    pendingJarvisVideoId = null;
+
+    // Clear the previous song queue before a new search.
+    jarvisMusicQueue = [];
     jarvisMusicIndex = 0;
+
+    // Stop previous playback.
+    if(jarvisYTPlayer){
+        try{
+            jarvisYTPlayer.stopVideo();
+        }catch(e){}
+    }
+
+    const playerBox = document.getElementById("jarvisMusicPlayer");
+    if(playerBox){
+        playerBox.style.display = "none";
+    }
 
     addTextMessage(
         "bot",
@@ -1072,12 +1188,15 @@ async function playJarvisMusic(songName){
 
         const data = await response.json();
 
+        if(requestId !== jarvisMusicRequestId) return;
+
         if(!response.ok || !data.success){
 
             addTextMessage(
                 "bot",
                 "❌ " + (data.message || "Song nahi mila.")
             );
+            rememberJarvisMessage("assistant", "Song nahi mila: " + (data.message || "Search failed."));
 
             return;
         }
@@ -1090,6 +1209,7 @@ async function playJarvisMusic(songName){
                 "bot",
                 "❌ Playable song nahi mila."
             );
+            rememberJarvisMessage("assistant", "Playable song nahi mila.");
 
             return;
         }
@@ -1102,13 +1222,17 @@ async function playJarvisMusic(songName){
             "bot",
             "▶️ Playing: " + firstSong.title
         );
+        rememberJarvisMessage("assistant", "Playing: " + firstSong.title);
 
     } catch(error) {
+
+        if(requestId !== jarvisMusicRequestId) return;
 
         addTextMessage(
             "bot",
             "❌ Music error: " + error.message
         );
+        rememberJarvisMessage("assistant", "Music error: " + error.message);
 
         console.error(error);
     }
@@ -1116,7 +1240,9 @@ async function playJarvisMusic(songName){
 
 function stopJarvisMusic(){
 
+    jarvisMusicRequestId++;
     jarvisMusicStopped = true;
+    pendingJarvisVideoId = null;
     jarvisMusicQueue = [];
     jarvisMusicIndex = 0;
 
@@ -1138,6 +1264,35 @@ function stopJarvisMusic(){
         "bot",
         "🛑 Song stopped. JARVIS normal mode mein aa gaya."
     );
+    rememberJarvisMessage("assistant", "Song stopped.");
+}
+
+function parseJarvisMusicCommand(rawText){
+    let command = String(rawText || "")
+        .trim()
+        .replace(/^(?:hey\s+)?jarvis\b[\s,:-]*/i, "")
+        .replace(/[.!?,]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (/^(?:please\s+)?(?:stop|end)\s+(?:the\s+)?(?:music|song|playback)(?:\s+please)?$/i.test(command)
+        || /^(?:music|song)\s+stop(?:\s+please)?$/i.test(command)) {
+        return {type: "stop"};
+    }
+
+    let match = command.match(
+        /^(?:(?:open\s+youtube)(?:\s+and)?\s+)?(?:search|find)(?:\s+for)?\s+(.+?)(?:\s+on\s+youtube)?(?:\s+please)?$/i
+    );
+
+    if (!match) {
+        match = command.match(
+            /^(?:please\s+)?(?:play|play\s+song|play\s+music|music\s+play|song\s+play|i\s+want\s+to\s+hear|let\s+me\s+hear|listen\s+to)\s+(.+?)(?:\s+please)?$/i
+        );
+    }
+
+    return match && match[1].trim()
+        ? {type: "play", query: match[1].trim()}
+        : null;
 }
 
 async function sendMessage(){
@@ -1145,23 +1300,20 @@ async function sendMessage(){
     const text = input.value.trim();
 
 
-const stopMusicMatch = text.match(
-    /^(?:stop song|stop music|song stop|music stop)$/i
-);
+const musicCommand = !selectedImage
+    ? parseJarvisMusicCommand(text)
+    : null;
 
-if(stopMusicMatch){
+if(musicCommand){
     input.value = "";
-    stopJarvisMusic();
-    return;
-}
+    addTextMessage("user", text);
+    rememberJarvisMessage("user", text);
 
-const musicMatch = text.match(
-    /^(?:play|play song|play music|music play|song play)\s+(.+)$/i
-);
-
-if(musicMatch){
-    input.value = "";
-    playJarvisMusic(musicMatch[1].trim());
+    if(musicCommand.type === "stop"){
+        stopJarvisMusic();
+    }else{
+        playJarvisMusic(musicCommand.query);
+    }
     return;
 }
 
@@ -1226,6 +1378,13 @@ if(musicMatch){
             const answer = data.reply || data.message ||
                 "JARVIS image ko samajh nahi saka.";
             addTextMessage("bot", answer);
+
+            rememberJarvisMessage(
+                "user",
+                text || "Describe this image and its important details in simple language."
+            );
+            rememberJarvisMessage("assistant", answer);
+
             speak(answer);
 
         }else{
@@ -1238,7 +1397,8 @@ if(musicMatch){
                         "Content-Type": "application/json"
                     },
                     body: JSON.stringify({
-                        command: text
+                        command: text,
+                        history: jarvisConversationHistory.slice(-12)
                     })
                 }
             );
@@ -1253,6 +1413,11 @@ if(musicMatch){
                 data.answer ||
                 data.message ||
                 "Sorry, I could not understand that.";
+
+            if(response.ok){
+                rememberJarvisMessage("user", text);
+                rememberJarvisMessage("assistant", answer);
+            }
 
             addTextMessage("bot", answer);
 
@@ -1386,6 +1551,8 @@ function speak(text){
 }
 
 </script>
+
+<script src="https://www.youtube.com/iframe_api"></script>
 
 </body>
 </html>
