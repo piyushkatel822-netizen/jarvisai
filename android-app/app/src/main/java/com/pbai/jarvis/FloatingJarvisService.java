@@ -767,24 +767,22 @@ private final Handler mainHandler =
             } else if (command.equals("go back")
                     || command.equals("back jao")) {
 
-                boolean done = JarvisAccessibilityService.performJarvisAction(
-                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+                boolean done = false;
 
                 voiceAssistant.speak(done
                         ? "Going back"
-                        : "Please enable JARVIS Navigation Support in Android Accessibility Settings");
+                        : "This feature is not available in this version.");
 
             } else if (command.equals("power menu")
                     || command.equals("open power menu")
                     || command.equals("shutdown phone")
                     || command.equals("turn off phone")) {
 
-                boolean done = JarvisAccessibilityService.performJarvisAction(
-                        android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG);
+                boolean done = false;
 
                 voiceAssistant.speak(done
                         ? "Power menu opened. Please confirm on your phone."
-                        : "Please enable JARVIS Navigation Support in Android Accessibility Settings");
+                        : "This feature is not available in this version.");
 
             } else if (command.contains("what time")
                     || command.equals("time")) {
