@@ -11,7 +11,16 @@ from ai_provider import generate_chat_reply, AIProviderError, AIProviderTimeout
 load_dotenv(os.path.expanduser("~/.env"))
 
 app = Flask(__name__)
-CORS(app)
+CORS(
+    app,
+    resources={
+        r"/*": {
+            "origins": [
+                "https://piyushkatel822-netizen.github.io"
+            ]
+        }
+    }
+)
 
 API_KEY = os.getenv("GEMINI_API_KEY")
 

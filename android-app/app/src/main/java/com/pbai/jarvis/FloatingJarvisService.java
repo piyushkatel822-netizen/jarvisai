@@ -439,6 +439,20 @@ private final Handler mainHandler =
             command = command.substring(7).trim();
         }
 
+        // Clear locally saved JARVIS voice conversation history.
+        if (command.equals("clear voice history")
+                || command.equals("delete voice history")
+                || command.equals("clear chat history")
+                || command.equals("delete chat history")) {
+            getSharedPreferences("jarvis_ai_voice", MODE_PRIVATE)
+                    .edit()
+                    .remove("history")
+                    .apply();
+
+            voiceAssistant.speak("Your saved voice history has been cleared.");
+            return;
+        }
+
         try {
             // WhatsApp draft for a specific phone number.
             if (command.startsWith("whatsapp to ")
