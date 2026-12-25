@@ -638,8 +638,7 @@ private final Handler mainHandler =
             } else if (command.contains("open clock")
                     || command.contains("clock kholo")) {
 
-                Intent clock = new Intent(Intent.ACTION_MAIN);
-                clock.addCategory(Intent.CATEGORY_APP_CLOCK);
+                Intent clock = new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS);
                 clock.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(clock);
                 voiceAssistant.speak("Opening clock");
