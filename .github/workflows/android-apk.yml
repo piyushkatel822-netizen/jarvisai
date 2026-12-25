@@ -60,7 +60,7 @@ jobs:
       - name: Verify release APK signature
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs \
-            app/build/outputs/apk/release/app-release.apk
+            android-app/app/build/outputs/apk/release/app-release.apk
 
       - name: Upload Android builds
         uses: actions/upload-artifact@v4
@@ -68,7 +68,7 @@ jobs:
           name: JARVIS-Android-Release
           path: |
             android-app/app/build/outputs/apk/debug/app-debug.apk
-            app/build/outputs/apk/release/app-release.apk
+            android-app/app/build/outputs/apk/release/app-release.apk
             android-app/app/build/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 14
