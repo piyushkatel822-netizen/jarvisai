@@ -1295,6 +1295,54 @@ function parseJarvisMusicCommand(rawText){
         : null;
 }
 
+
+function isNativeAndroidCommand(rawText) {
+    const command = String(rawText || "")
+        .trim()
+        .replace(/^(?:hey\s+)?jarvis\b[\s,:-]*/i, "")
+        .toLowerCase()
+        .replace(/[.!?,]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    if (/^(?:whatsapp to .+ message .+|sms to .+ message .+)$/.test(command)) return true;
+    if (/^call \+?[0-9][0-9\s-]{9,18}$/.test(command)) return true;
+    if (/^(?:write|draft|compose) whatsapp message .+$/.test(command)) return true;
+    if (/^(?:write|draft|compose) message .+$/.test(command)) return true;
+
+    const phrases = [
+        "open whatsapp", "whatsapp kholo",
+        "open telegram", "telegram kholo",
+        "open instagram", "instagram kholo",
+        "open chrome", "chrome kholo",
+        "open gmail", "gmail kholo",
+        "open photos", "open google photos", "photos kholo",
+        "open play store", "play store kholo",
+        "open youtube music", "youtube music kholo",
+        "open phone", "phone kholo", "dialer kholo",
+        "open messages", "messages kholo",
+        "open clock", "clock kholo",
+        "open gallery", "gallery kholo",
+        "open camera", "camera kholo",
+        "open settings", "settings kholo",
+        "open browser", "browser kholo",
+        "open youtube", "youtube kholo",
+        "open maps", "maps kholo",
+        "volume up", "increase volume", "volume badhao",
+        "volume down", "decrease volume", "volume kam karo",
+        "unmute", "mute", "go home", "home screen", "ghar jao",
+        "what time", "what date", "today date"
+    ];
+
+    if (phrases.some(item => command.includes(item))) return true;
+
+    return [
+        "time", "go back", "back jao",
+        "power menu", "open power menu",
+        "shutdown phone", "turn off phone"
+    ].includes(command);
+}
+
 async function sendMessage(){
 
     const text = input.value.trim();
@@ -1329,6 +1377,40 @@ if(musicCommand){
     const thinking = addTextMessage("bot", "🤖 JARVIS is thinking...");
 
     try {
+
+
+        if (!selectedImage && isNativeAndroidCommand(text)) {
+            const bridge = window.jarvisAndroid;
+
+            if (!bridge || typeof bridge.postMessage !== "function") {
+                thinking.remove();
+                addTextMessage(
+                    "bot",
+                    "⚠️ Floating JARVIS bridge is unavailable. Please open JARVIS AI and turn on Floating JARVIS."
+                );
+                return;
+            }
+
+            bridge.onmessage = function(event) {
+                const result = event && event.data != null
+                    ? String(event.data)
+                    : "Android response received.";
+                addTextMessage("bot", "📱 " + result);
+            };
+
+            const nativeCommand = text
+                .replace(/^(?:hey\\s+)?jarvis\\b[\\s,:-]*/i, "")
+                .trim();
+
+            bridge.postMessage(nativeCommand);
+            thinking.remove();
+            rememberJarvisMessage("user", text);
+            addTextMessage(
+                "bot",
+                "📱 Request forwarded to Floating JARVIS. Check your phone for confirmation."
+            );
+            return;
+        }
 
         if(selectedImage){
             const formData = new FormData();
